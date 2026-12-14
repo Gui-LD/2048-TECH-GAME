@@ -1,0 +1,455 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Dobradinha 2048</title>
+<style>
+  :root { --bg:#0f1b2d; --painel:#182a44; --casa:#223a5c; --texto:#eef4ff; --suave:#9fb3d1; --destaque:#38d6c0; --gap:10px; }
+  * { box-sizing:border-box; margin:0; padding:0; }
+  body { min-height:100vh; display:flex; justify-content:center; align-items:center; padding:16px;
+         background:var(--bg); color:var(--texto); font-family:system-ui,-apple-system,"Segoe UI",sans-serif; }
+  main { width:min(440px,100%); }
+  header { display:flex; justify-content:space-between; align-items:flex-end; gap:12px; margin-bottom:12px; }
+  h1 { font-size:1.6rem; line-height:1.1; }
+  h1 span { display:block; font-size:2.4rem; color:var(--destaque); }
+  .placar { display:flex; gap:8px; }
+  .placar div { background:var(--painel); border-radius:10px; padding:6px 14px; text-align:center; min-width:82px; }
+  .placar small { color:var(--suave); font-size:.7rem; text-transform:uppercase; letter-spacing:.08em; }
+  .placar strong { display:block; font-size:1.3rem; }
+  .acoes { display:flex; flex-wrap:wrap; gap:8px; margin-bottom:12px; }
+  .acoes button { flex:1 1 auto; padding:10px 8px; font-size:.9rem; }
+  button[aria-pressed="false"] { opacity:.45; text-decoration:line-through; }
+  button { white-space:nowrap; font:inherit; font-weight:600; border:0; border-radius:10px; padding:10px 16px; cursor:pointer;
+           background:var(--destaque); color:#06231f; }
+  button.sec { background:var(--painel); color:var(--texto); }
+  button:disabled { opacity:.4; cursor:default; }
+  button:focus-visible { outline:3px solid #fff; outline-offset:2px; }
+  #tabuleiro { position:relative; width:100%; aspect-ratio:1; background:var(--painel); border-radius:16px;
+               touch-action:none; user-select:none; container-type:inline-size; }
+  .casa, .peca { position:absolute; width:calc((100% - 5 * var(--gap)) / 4); height:calc((100% - 5 * var(--gap)) / 4);
+    left:calc(var(--gap) + var(--c) * (100% - var(--gap)) / 4);
+    top:calc(var(--gap) + var(--l) * (100% - var(--gap)) / 4); border-radius:12px; }
+  .casa { background:var(--casa); }
+  .peca { display:flex; align-items:center; justify-content:center; font-weight:800; font-size:10cqw;
+          transition:left .11s ease, top .11s ease; z-index:1; }
+  .peca.d3 { font-size:8.5cqw; } .peca.d4 { font-size:7cqw; } .peca.d5 { font-size:5.6cqw; }
+  .nova { animation:surgir .18s ease .09s backwards; }
+  .fundida { animation:pulsar .18s ease .09s backwards; z-index:2; }
+  @keyframes surgir { from { transform:scale(0); } }
+  @keyframes pulsar { 0% { transform:scale(.8); } 60% { transform:scale(1.12); } }
+  #aviso { position:absolute; inset:0; z-index:5; display:flex; flex-direction:column; gap:14px;
+           align-items:center; justify-content:center; text-align:center; border-radius:16px;
+           background:rgba(10,18,32,.85); }
+  #aviso[hidden] { display:none; }
+  #aviso h2 { font-size:2rem; }
+  #aviso div { display:flex; gap:8px; }
+  p { color:var(--suave); font-size:.9rem; margin-top:12px; text-align:center; }
+  @media (prefers-reduced-motion:reduce) { .peca { transition:none; } .nova,.fundida { animation:none; } }
+
+  /* ---------- Moldura de computador ---------- */
+  body { flex-direction:column; justify-content:safe center; padding:12px;
+         background:linear-gradient(#2b2320 0 72%, #5a3d29 72%); }
+  .monitor { width:clamp(340px, calc(100vh - 250px), 620px); max-width:100%;
+    background:linear-gradient(#e6dfcd,#c4bba5); border-radius:22px; padding:18px 18px 8px;
+    box-shadow:0 18px 40px rgba(0,0,0,.55), inset 0 2px 0 #fff8; }
+  .tela { position:relative; overflow:hidden; border:6px solid #2a2a2e; border-radius:12px;
+    background:radial-gradient(circle at 30% 20%, #1f6f78, #0b2a40 75%); }
+  .tela::after { content:""; position:absolute; inset:0; pointer-events:none; z-index:20;
+    background:repeating-linear-gradient(transparent 0 2px, rgba(0,0,0,.13) 2px 3px);
+    box-shadow:inset 0 0 50px rgba(0,0,0,.45); }
+  main { width:auto; margin:12px; background:var(--bg); border-radius:10px; overflow:hidden;
+    border:1px solid #47608a; box-shadow:0 10px 24px rgba(0,0,0,.5); }
+  .titulo-janela { display:flex; justify-content:space-between; align-items:center; padding:6px 10px;
+    background:linear-gradient(90deg,#3b5bb5,#6d8fe0); font:700 .8rem ui-monospace,Consolas,monospace; }
+  .titulo-janela span:last-child { letter-spacing:.35em; }
+  .conteudo { padding:12px; }
+  .barra { display:flex; justify-content:space-between; align-items:center; padding:6px 10px;
+    background:#1a1f2e; border-top:2px solid #3a4560; font:600 .8rem ui-monospace,Consolas,monospace; }
+  .barra b { background:var(--destaque); color:#06231f; border-radius:5px; padding:3px 9px; }
+  .queixo { display:flex; justify-content:space-between; align-items:center; padding:8px 6px 0;
+    color:#5d5645; font:700 .7rem system-ui,sans-serif; letter-spacing:.25em; }
+  .led { width:9px; height:9px; border-radius:50%; background:#3ee66b; box-shadow:0 0 8px #3ee66b; }
+  .pe { width:90px; height:26px; background:linear-gradient(90deg,#a89f8a,#cfc6b0,#a89f8a); }
+  .base { width:220px; height:14px; border-radius:10px 10px 4px 4px; background:#c4bba5;
+    box-shadow:0 8px 16px rgba(0,0,0,.5); }
+  h1 { font-size:1.1rem; } h1 span { font-size:1.8rem; }
+  p { font-size:.78rem; margin-top:8px; }
+  /* Telas largas: monitor na horizontal, controles ao lado do tabuleiro */
+  @media (min-width:760px) and (min-height:480px) {
+    .monitor { width:auto; }
+    main { margin:18px 34px; }
+    .conteudo { --lado:clamp(260px, calc(100vh - 250px), 520px); display:grid; column-gap:16px;
+      grid-template-columns:240px var(--lado); grid-template-rows:auto auto 1fr; }
+    header { grid-column:1; flex-direction:column; align-items:stretch; }
+    .placar div { flex:1; }
+    .acoes { grid-column:1; display:grid; grid-template-columns:1fr 1fr; align-content:start; margin:0; }
+    #tabuleiro { grid-column:2; grid-row:1 / 4; }
+    p { grid-column:1; align-self:end; text-align:left; }
+  }
+  @media (max-width:480px) {
+    body { padding:4px; }
+    .monitor { padding:7px 7px 4px; border-radius:14px; }
+    .tela { border-width:3px; }
+    main { margin:5px; } .conteudo { padding:8px; }
+    #tabuleiro { --gap:7px; }
+    .acoes { gap:5px; } .acoes button { font-size:.8rem; padding:9px 5px; }
+    .placar div { min-width:70px; padding:4px 8px; }
+  }
+</style>
+</head>
+<body>
+<div class="monitor">
+<div class="tela">
+<main>
+  <div class="titulo-janela" aria-hidden="true"><span>▣ dobradinha.exe</span><span>─□×</span></div>
+  <div class="conteudo">
+  <header>
+    <h1>Dobradinha <span>2048</span></h1>
+    <div class="placar">
+      <div><small>Pontos</small><strong id="pontos">0</strong></div>
+      <div><small>Recorde</small><strong id="recorde">0</strong></div>
+    </div>
+  </header>
+  <div class="acoes">
+    <button id="novo">Novo jogo</button>
+    <button id="desfazer" class="sec">Desfazer</button>
+    <button id="btSom" class="sec som" aria-pressed="true">🔊 Sons</button>
+    <button id="btMusica" class="sec" aria-pressed="true">🎵 Música</button>
+  </div>
+  <div id="tabuleiro" aria-label="Tabuleiro 4 por 4">
+    <div id="aviso" role="status" hidden>
+      <h2 id="titulo"></h2>
+      <div>
+        <button id="continuar">Continuar</button>
+        <button id="reiniciar">Jogar de novo</button>
+      </div>
+    </div>
+  </div>
+  <p>Use as setas, WASD ou deslize o dedo. Junte números iguais até chegar a 2048.<br>A música começa no primeiro toque ou tecla.</p>
+  </div>
+</main>
+<div class="barra" aria-hidden="true"><b>▶ Iniciar</b><span id="relogio-pc"></span></div>
+</div>
+<div class="queixo" aria-hidden="true"><span>DOBRA-PC</span><span class="led"></span></div>
+</div>
+<div class="pe" aria-hidden="true"></div>
+<div class="base" aria-hidden="true"></div>
+
+<script>
+const N = 4;
+const CHAVE = 'dobradinha2048';
+const $ = id => document.getElementById(id);
+const tabuleiro = $('tabuleiro');
+
+let pecas = [];          // {id, v, l, c, el}
+let pontos = 0, recorde = 0, proxId = 1;
+let venceu = false, anterior = null, fundindo = [];
+
+for (let l = 0; l < N; l++)
+  for (let c = 0; c < N; c++) {
+    const d = document.createElement('div');
+    d.className = 'casa';
+    d.style.setProperty('--l', l);
+    d.style.setProperty('--c', c);
+    tabuleiro.appendChild(d);
+  }
+
+// Armazenamento opcional: o jogo funciona mesmo se o navegador bloquear.
+function salvar() {
+  try {
+    localStorage.setItem(CHAVE, JSON.stringify({ recorde, pontos, venceu, pecas: pecas.map(p => [p.v, p.l, p.c]) }));
+  } catch (e) {}
+}
+function carregar() {
+  try { return JSON.parse(localStorage.getItem(CHAVE)); } catch (e) { return null; }
+}
+
+// ---------- Áudio: tudo sintetizado na hora, sem arquivos externos ----------
+const PREF = CHAVE + '-audio';
+let somLigado = true, musicaLigada = true;
+try {
+  const a = JSON.parse(localStorage.getItem(PREF));
+  if (a) { somLigado = a.som; musicaLigada = a.musica; }
+} catch (e) {}
+
+let ctx = null, saidaSom, saidaMusica, relogio = null, passo = 0, proximo = 0;
+
+// O navegador só libera áudio depois de um clique ou tecla
+function iniciarAudio() {
+  const AC = window.AudioContext || window.webkitAudioContext;
+  if (!AC) return;
+  if (!ctx) {
+    ctx = new AC();
+    saidaSom = ctx.createGain(); saidaSom.gain.value = 0.5; saidaSom.connect(ctx.destination);
+    saidaMusica = ctx.createGain(); saidaMusica.gain.value = 0.22; saidaMusica.connect(ctx.destination);
+  }
+  if (ctx.state === 'suspended' && !document.hidden) ctx.resume();
+  if (musicaLigada && !relogio) {
+    proximo = ctx.currentTime + 0.05;
+    relogio = setInterval(agendarMusica, 50);
+  }
+}
+
+function nota(freq, inicio, dur, tipo, volume, saida, freqFinal) {
+  const o = ctx.createOscillator(), g = ctx.createGain();
+  o.type = tipo;
+  o.frequency.setValueAtTime(freq, inicio);
+  if (freqFinal) o.frequency.exponentialRampToValueAtTime(freqFinal, inicio + dur);
+  g.gain.setValueAtTime(0.0001, inicio);
+  g.gain.exponentialRampToValueAtTime(volume, inicio + 0.012);
+  g.gain.exponentialRampToValueAtTime(0.0001, inicio + dur);
+  o.connect(g); g.connect(saida);
+  o.start(inicio); o.stop(inicio + dur + 0.02);
+}
+
+const hz = midi => 440 * 2 ** ((midi - 69) / 12);
+
+function tocar(tipo, valor) {
+  if (!somLigado || !ctx) return;
+  const t = ctx.currentTime;
+  if (tipo === 'mover') nota(220, t, 0.08, 'triangle', 0.25, saidaSom, 140);
+  if (tipo === 'fundir') {
+    // quanto maior a peça, mais agudo
+    const base = 58 + Math.min(Math.log2(valor), 14) * 2;
+    nota(hz(base), t + 0.07, 0.14, 'sine', 0.5, saidaSom);
+    nota(hz(base + 7), t + 0.12, 0.16, 'sine', 0.35, saidaSom);
+  }
+  if (tipo === 'vitoria') [72, 76, 79, 84].forEach((m, i) =>
+    nota(hz(m), t + 0.2 + i * 0.13, 0.35, 'triangle', 0.5, saidaSom));
+  if (tipo === 'derrota') [64, 60, 57, 52].forEach((m, i) =>
+    nota(hz(m), t + 0.2 + i * 0.2, 0.4, 'triangle', 0.45, saidaSom));
+  if (tipo === 'clique') nota(660, t, 0.07, 'sine', 0.3, saidaSom, 880);
+}
+
+// Música original em laço: 4 acordes, 8 colcheias cada
+const ACORDES = [[48, 64, 67, 71], [45, 60, 64, 69], [41, 57, 60, 65], [43, 59, 62, 67]];
+const DESENHO = [1, 2, 3, 2, 1, 3, 2, 3];
+const TEMPO = 0.3;
+
+function agendarMusica() {
+  if (ctx.state !== 'running') return;
+  if (proximo < ctx.currentTime) proximo = ctx.currentTime;
+  while (proximo < ctx.currentTime + 0.2) {
+    const acorde = ACORDES[Math.floor(passo / 8) % ACORDES.length];
+    const i = passo % 8;
+    if (i === 0 || i === 4) nota(hz(acorde[0]), proximo, TEMPO * 3.5, 'sine', 0.8, saidaMusica);
+    // na segunda volta a melodia sobe uma oitava
+    const oitava = passo % 64 >= 32 ? 12 : 0;
+    nota(hz(acorde[DESENHO[i]] + oitava), proximo, TEMPO * 1.6, 'triangle', 0.35, saidaMusica);
+    proximo += TEMPO;
+    passo++;
+  }
+}
+
+function pararMusica() {
+  clearInterval(relogio);
+  relogio = null;
+  if (!ctx) return;
+  // descarta o que já estava agendado
+  saidaMusica.disconnect();
+  saidaMusica = ctx.createGain(); saidaMusica.gain.value = 0.22; saidaMusica.connect(ctx.destination);
+}
+
+function salvarAudio() {
+  $('btSom').setAttribute('aria-pressed', somLigado);
+  $('btMusica').setAttribute('aria-pressed', musicaLigada);
+  try { localStorage.setItem(PREF, JSON.stringify({ som: somLigado, musica: musicaLigada })); } catch (e) {}
+}
+
+function desenhar(p) {
+  p.el.style.setProperty('--l', p.l);
+  p.el.style.setProperty('--c', p.c);
+}
+
+function criar(v, l, c, classe) {
+  const el = document.createElement('div');
+  const nivel = Math.log2(v);
+  el.className = `peca d${String(v).length} ${classe || ''}`;
+  el.textContent = v;
+  // Cor gira do azul ao rosa e laranja conforme o valor cresce
+  el.style.background = `hsl(${(190 + nivel * 24) % 360} 75% ${nivel < 3 ? 82 : 62}%)`;
+  el.style.color = '#0b1526';
+  const p = { id: proxId++, v, l, c, el };
+  desenhar(p);
+  tabuleiro.appendChild(el);
+  pecas.push(p);
+  return p;
+}
+
+const em = (l, c) => pecas.find(p => p.l === l && p.c === c);
+
+function sortear() {
+  const livres = [];
+  for (let l = 0; l < N; l++)
+    for (let c = 0; c < N; c++)
+      if (!em(l, c)) livres.push([l, c]);
+  if (!livres.length) return;
+  const [l, c] = livres[Math.floor(Math.random() * livres.length)];
+  criar(Math.random() < 0.9 ? 2 : 4, l, c, 'nova');
+}
+
+// Conclui na hora as fusões que ainda estavam animando
+function concluirFusoes() {
+  fundindo.forEach(f => { clearTimeout(f.t); f.fim(); });
+  fundindo = [];
+}
+
+function mover(dir) {
+  if (!$('aviso').hidden) return;
+  concluirFusoes();
+  const foto = { pontos, venceu, pecas: pecas.map(p => [p.v, p.l, p.c]) };
+  const horizontal = dir === 'esq' || dir === 'dir';
+  const invertido = dir === 'dir' || dir === 'baixo';
+  let mudou = false;
+  const fusoes = [];
+
+  for (let i = 0; i < N; i++) {
+    // posição k = 0 é a borda para onde as peças vão
+    const pos = k => {
+      const j = invertido ? N - 1 - k : k;
+      return horizontal ? [i, j] : [j, i];
+    };
+    const fila = [];
+    for (let k = 0; k < N; k++) {
+      const p = em(...pos(k));
+      if (p) fila.push(p);
+    }
+    let destino = 0;
+    for (let k = 0; k < fila.length; k++, destino++) {
+      const a = fila[k], b = fila[k + 1];
+      const [l, c] = pos(destino);
+      if (a.l !== l || a.c !== c) mudou = true;
+      a.l = l; a.c = c;
+      if (b && b.v === a.v) {
+        b.l = l; b.c = c;
+        fusoes.push([a, b]);
+        mudou = true;
+        k++;
+      }
+    }
+  }
+  if (!mudou) return;
+  tocar('mover');
+  if (fusoes.length) tocar('fundir', 2 * Math.max(...fusoes.map(f => f[0].v)));
+
+  anterior = foto;
+  pecas.forEach(desenhar);
+  for (const [a, b] of fusoes) {
+    pecas = pecas.filter(p => p !== a && p !== b);
+    const nova = criar(a.v * 2, a.l, a.c, 'fundida');
+    pontos += nova.v;
+    const fim = () => { a.el.remove(); b.el.remove(); };
+    fundindo.push({ fim, t: setTimeout(fim, 120) });
+  }
+  sortear();
+  atualizar();
+
+  if (!venceu && pecas.some(p => p.v >= 2048)) {
+    venceu = true;
+    salvar();
+    avisar('Você chegou a 2048! 🎉', true);
+  } else if (semJogadas()) {
+    avisar('Fim de jogo', false);
+  }
+}
+
+function semJogadas() {
+  if (pecas.length < N * N) return false;
+  return !pecas.some(p =>
+    em(p.l, p.c + 1)?.v === p.v || em(p.l + 1, p.c)?.v === p.v);
+}
+
+function avisar(texto, podeContinuar) {
+  tocar(podeContinuar ? 'vitoria' : 'derrota');
+  $('titulo').textContent = texto;
+  $('continuar').hidden = !podeContinuar;
+  $('aviso').hidden = false;
+}
+
+function atualizar() {
+  recorde = Math.max(recorde, pontos);
+  $('pontos').textContent = pontos;
+  $('recorde').textContent = recorde;
+  $('desfazer').disabled = !anterior;
+  salvar();
+}
+
+function montar(estado) {
+  concluirFusoes();
+  pecas.forEach(p => p.el.remove());
+  pecas = [];
+  pontos = estado.pontos;
+  venceu = estado.venceu;
+  estado.pecas.forEach(([v, l, c]) => criar(v, l, c));
+  $('aviso').hidden = true;
+}
+
+function novoJogo() {
+  montar({ pontos: 0, venceu: false, pecas: [] });
+  anterior = null;
+  sortear(); sortear();
+  atualizar();
+}
+
+function desfazer() {
+  if (!anterior) return;
+  montar(anterior);
+  anterior = null;
+  atualizar();
+}
+
+$('novo').onclick = $('reiniciar').onclick = () => { tocar('clique'); novoJogo(); };
+$('desfazer').onclick = () => { tocar('clique'); desfazer(); };
+$('btSom').onclick = () => { somLigado = !somLigado; salvarAudio(); tocar('clique'); };
+$('btMusica').onclick = () => {
+  musicaLigada = !musicaLigada;
+  salvarAudio();
+  if (musicaLigada) iniciarAudio(); else pararMusica();
+};
+['pointerdown', 'pointerup', 'keydown', 'click'].forEach(ev => addEventListener(ev, iniciarAudio, true));
+document.addEventListener('visibilitychange', () => {
+  if (ctx) document.hidden ? ctx.suspend() : ctx.resume();
+});
+salvarAudio();
+$('continuar').onclick = () => {
+  $('aviso').hidden = true;
+  if (semJogadas()) avisar('Fim de jogo', false);
+};
+
+const TECLAS = { arrowleft:'esq', a:'esq', arrowright:'dir', d:'dir', arrowup:'cima', w:'cima', arrowdown:'baixo', s:'baixo' };
+addEventListener('keydown', e => {
+  if (e.ctrlKey || e.metaKey || e.altKey) return;
+  const dir = TECLAS[e.key.toLowerCase()];
+  if (dir) { e.preventDefault(); mover(dir); }
+});
+
+let inicio = null;
+tabuleiro.addEventListener('pointerdown', e => inicio = [e.clientX, e.clientY]);
+addEventListener('pointerup', e => {
+  if (!inicio) return;
+  const dx = e.clientX - inicio[0], dy = e.clientY - inicio[1];
+  inicio = null;
+  if (Math.max(Math.abs(dx), Math.abs(dy)) < 30) return;
+  mover(Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? 'dir' : 'esq') : (dy > 0 ? 'baixo' : 'cima'));
+});
+addEventListener('pointercancel', () => inicio = null);
+
+function horaPC() {
+  $('relogio-pc').textContent = new Date().toLocaleTimeString('pt-BR', { hour:'2-digit', minute:'2-digit' });
+}
+horaPC(); setInterval(horaPC, 1000);
+
+const salvo = carregar();
+if (salvo?.pecas?.length) {
+  recorde = salvo.recorde;
+  montar(salvo);
+  atualizar();
+  if (semJogadas()) avisar('Fim de jogo', false);
+} else {
+  recorde = salvo?.recorde || 0;
+  novoJogo();
+}
+</script>
+</body>
+</html>
